@@ -1,5 +1,6 @@
 """Read-only addon asset inventory and declared dependency checks."""
 import argparse
+import hashlib
 import json
 import re
 from pathlib import Path, PurePosixPath
@@ -26,7 +27,40 @@ def inventory(root):
                 rows.append({"path":relative.as_posix(),"category":category,"bytes":path.stat().st_size})
     return rows
 
-def audit(root, manifest):
+
+def duplicate_files(root, rows):
+    """Hash same-size candidates only; report identical byte streams, never delete."""
+    root = Path(root).resolve()
+    sizes = {}
+    for row in rows:
+        sizes.setdefault(row["bytes"], []).append(row["path"])
+    groups = {}
+    for size, paths in sorted(sizes.items()):
+        if len(paths) < 2:
+            continue
+        for relative in paths:
+            path = root / relative
+            if not path.resolve().is_relative_to(root) or path.is_symlink():
+                raise ValueError("asset path changed during scan")
+            digest = hashlib.sha256()
+            with path.open("rb") as stream:
+                for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+                    digest.update(chunk)
+            groups.setdefault((size, digest.hexdigest()), []).append(relative)
+    return [{"bytes_each": size, "sha256": digest, "paths": sorted(paths),
+             "potential_redundant_bytes": size * (len(paths) - 1)}
+            for (size, digest), paths in sorted(groups.items()) if len(paths) > 1]
+
+
+def category_summary(rows):
+    result = {}
+    for row in rows:
+        summary = result.setdefault(row["category"], {"files": 0, "bytes": 0})
+        summary["files"] += 1
+        summary["bytes"] += row["bytes"]
+    return result
+
+def audit(root, manifest, *, duplicates=False):
     rows = inventory(root)
     known = {row["path"] for row in rows}
     if not isinstance(manifest, dict):
@@ -44,19 +78,24 @@ def audit(root, manifest):
     by_case = {}
     for row in rows:
         by_case.setdefault(row["path"].casefold(),[]).append(row["path"])
-    return {"files":rows,"total_bytes":sum(row["bytes"] for row in rows),
+    report = {"files":rows,"total_bytes":sum(row["bytes"] for row in rows),
             "missing_files":sorted(set(required)-known),
             "case_collisions":[v for v in by_case.values() if len(v)>1],
-            "declared_workshop_dependencies":sorted(set(dependencies))}
+            "declared_workshop_dependencies":sorted(set(dependencies)),
+            "categories": category_summary(rows)}
+    if duplicates:
+        report["duplicate_files"] = duplicate_files(root, rows)
+    return report
 
 def main(argv=None):
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("root",type=Path)
     p.add_argument("--manifest",type=Path)
+    p.add_argument("--duplicates", action="store_true", help="Hash same-size assets to find byte-identical files")
     args=p.parse_args(argv)
     try:
         manifest=json.loads(args.manifest.read_text(encoding="utf-8")) if args.manifest else {}
-        report=audit(args.root,manifest)
+        report=audit(args.root,manifest,duplicates=args.duplicates)
         print(json.dumps(report,indent=2))
         return int(bool(report["missing_files"] or report["case_collisions"]))
     except (OSError,ValueError) as e:
