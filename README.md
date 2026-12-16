@@ -1,21 +1,17 @@
 # Imperial Asset Manager
 
-**Status: Planning / pre-alpha. No working implementation or released package yet.**
+[![CI](https://github.com/KylesWilliams/imperial-asset-manager/actions/workflows/tests.yml/badge.svg)](https://github.com/KylesWilliams/imperial-asset-manager/actions)
 
-A toolkit for inspecting Garry's Mod addon assets, dependency manifests and distribution readiness.
+**v0.1.0 development preview · MIT · Python 3.10+**
 
-## Planned scope
+Local, read-only inventory of recognized Garry's Mod content directories. Reports relative file names, sizes, case collisions and missing declared files. Records declared Workshop IDs without contacting Steam.
 
-- Local asset inventory and manifest generation
-- Dependency and missing-file reports
-- Packaging readiness checks without uploading assets
+```sh
+python asset_manager.py /path/to/addon
+python asset_manager.py /path/to/addon --manifest examples/dependencies.json
+python -m unittest discover -s tests -v
+```
 
-## First milestone
+Exit code 0: no missing required files or case collisions; 1: issues found; 2: invalid input. This tool does not parse binary model dependencies, fetch Workshop items, verify ownership or prove distribution readiness. Review file names before sharing reports. CI configured; real-world asset validation pending.
 
-A synthetic addon fixture produces a deterministic report and correctly flags missing dependencies; no game assets are redistributed.
-
-See [ROADMAP.md](ROADMAP.md) for the implementation plan. Please do not treat this repository as an installable package until the first working preview is published and tested.
-
-Part of Imperial Open Source. Independent community project; not affiliated with Facepunch, Valve or Discord. No private Imperial server code or proprietary assets are included.
-
-Existing companion tools: [Model Tools](https://github.com/KylesWilliams/imperial-model-tools), [DevKit](https://github.com/KylesWilliams/imperial-devkit), [UI](https://github.com/KylesWilliams/imperial-ui).
+Independent project, no private Imperial assets included.
