@@ -4,6 +4,7 @@ import hashlib
 import json
 import re
 from pathlib import Path, PurePosixPath
+from vmt_scan import scan_materials
 
 CATEGORIES = {"models", "materials", "sound", "maps", "particles", "resource", "lua"}
 WORKSHOP_ID = re.compile(r"[1-9][0-9]{0,19}\Z")
@@ -60,7 +61,7 @@ def category_summary(rows):
         summary["bytes"] += row["bytes"]
     return result
 
-def audit(root, manifest, *, duplicates=False):
+def audit(root, manifest, *, duplicates=False, materials=False):
     rows = inventory(root)
     known = {row["path"] for row in rows}
     if not isinstance(manifest, dict):
@@ -85,6 +86,8 @@ def audit(root, manifest, *, duplicates=False):
             "categories": category_summary(rows)}
     if duplicates:
         report["duplicate_files"] = duplicate_files(root, rows)
+    if materials:
+        report["material_scan"] = scan_materials(root, rows)
     return report
 
 def main(argv=None):
@@ -92,10 +95,11 @@ def main(argv=None):
     p.add_argument("root",type=Path)
     p.add_argument("--manifest",type=Path)
     p.add_argument("--duplicates", action="store_true", help="Hash same-size assets to find byte-identical files")
+    p.add_argument("--materials", action="store_true", help="Scan literal VMT texture references")
     args=p.parse_args(argv)
     try:
         manifest=json.loads(args.manifest.read_text(encoding="utf-8")) if args.manifest else {}
-        report=audit(args.root,manifest,duplicates=args.duplicates)
+        report=audit(args.root,manifest,duplicates=args.duplicates,materials=args.materials)
         print(json.dumps(report,indent=2))
         return int(bool(report["missing_files"] or report["case_collisions"]))
     except (OSError,ValueError) as e:
